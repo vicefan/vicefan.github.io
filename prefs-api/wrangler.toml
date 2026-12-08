@@ -1,0 +1,12 @@
+name = "vicefan-prefs"
+main = "worker.js"
+compatibility_date = "2025-11-01"
+
+[vars]
+# 쉼표로 여러 개 가능. 로컬 테스트할 때 http://localhost:8000 같은 주소를 추가하세요.
+ALLOWED_ORIGINS = "https://vicefan.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vicefan-prefs"
+database_id = "wrangler d1 create 결과의 database_id를 여기에 붙여넣기"

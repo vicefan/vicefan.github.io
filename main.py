@@ -134,6 +134,7 @@ def render_html(
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#5271ff">
+  <script src="prefs-sync.js" defer></script>
   <style>
     * {{ box-sizing: border-box; }}
     body {{ margin: 0; background: #f3f5f7; color: #202124;
