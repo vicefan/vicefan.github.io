@@ -1,8 +1,8 @@
-import requests
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 
-from config import HEADERS, is_target_job
+from config import is_target_job
+from net import fetch
 
 URL = (
     "https://www.jobkorea.co.kr/Theme/TemplateFreeGnoList/"
@@ -15,8 +15,7 @@ URL = (
 
 
 def scrape_jobs(url: str = URL) -> list[dict[str, str]]:
-    response = requests.get(url, headers=HEADERS, timeout=15)
-    response.raise_for_status()
+    response = fetch(url)
     soup = BeautifulSoup(response.text, "html.parser")
 
     rows = soup.select("div.tplList.tplJobList.listItem table tbody > tr")

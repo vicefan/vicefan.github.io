@@ -1,9 +1,9 @@
 from urllib.parse import urljoin
 
-import requests
 from bs4 import BeautifulSoup
 
-from config import HEADERS, is_target_job
+from config import is_target_job
+from net import fetch
 
 URL = (
     "https://jasoseol.com/search?"
@@ -12,8 +12,7 @@ URL = (
 
 
 def scrape_jobs(url: str = URL) -> list[dict[str, str]]:
-    response = requests.get(url, headers=HEADERS, timeout=15)
-    response.raise_for_status()
+    response = fetch(url)
     soup = BeautifulSoup(response.text, "html.parser")
 
     cards = soup.select("a.block[href^='/recruit/']")

@@ -1,10 +1,10 @@
 import html
+import json
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from incheon import scrape_jobs as scrape_incheon
 from jasoseol import scrape_jobs as scrape_jasoseol
 from jobinha import scrape_jobs as scrape_jobinha
 from jobkorea import scrape_jobs as scrape_jobkorea
@@ -14,6 +14,8 @@ from saramin import scrape_jobs as scrape_saramin
 BASE_DIR = Path(__file__).resolve().parent
 DATABASE_PATH = BASE_DIR / "jobs.sqlite3"
 HTML_PATH = BASE_DIR / "jobs.html"
+# GitHub Actions 러너는 UTC라서 화면에 찍는 시각은 한국 시간으로 맞춤
+KST = timezone(timedelta(hours=9))
 
 Scraper = Callable[[], list[dict[str, str]]]
 SCRAPERS: dict[str, Scraper] = {
@@ -21,7 +23,6 @@ SCRAPERS: dict[str, Scraper] = {
     "사람인": scrape_saramin,
     "자소설닷컴": scrape_jasoseol,
     "링커리어": scrape_linkareer,
-    "인천일자리포털": scrape_incheon,
     "인하대학교": scrape_jobinha,
 }
 
@@ -36,6 +37,40 @@ def create_database() -> None:
             )
             """
         )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS source_cache (
+                source TEXT PRIMARY KEY,
+                jobs_json TEXT NOT NULL,
+                fetched_at TEXT NOT NULL
+            )
+            """
+        )
+
+
+def save_cache(source: str, jobs: list[dict[str, str]]) -> None:
+    """사이트별 마지막 성공 결과 저장."""
+    with sqlite3.connect(DATABASE_PATH) as connection:
+        connection.execute(
+            "INSERT OR REPLACE INTO source_cache (source, jobs_json, fetched_at) VALUES (?, ?, ?)",
+            (
+                source,
+                json.dumps(jobs, ensure_ascii=False),
+                datetime.now(KST).strftime("%m/%d %H:%M"),
+            ),
+        )
+
+
+def load_cache(source: str) -> tuple[list[dict[str, str]], str] | None:
+    """사이트별 마지막 성공 결과 (없으면 None)."""
+    with sqlite3.connect(DATABASE_PATH) as connection:
+        row = connection.execute(
+            "SELECT jobs_json, fetched_at FROM source_cache WHERE source = ?",
+            (source,),
+        ).fetchone()
+    if row is None:
+        return None
+    return json.loads(row[0]), row[1]
 
 
 def get_new_jobs(
@@ -68,7 +103,7 @@ def render_html(
     all_jobs: list[dict[str, str]],
     errors: list[str],
 ) -> str:
-    generated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    generated_at = datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S")
     new_links = {job["link"] for job in new_jobs}
     employment_jobs = [
         job for job in all_jobs if job.get("source") != "인하대학교"
@@ -257,11 +292,21 @@ def main() -> None:
     errors = []
     for source, scraper in SCRAPERS.items():
         try:
-            for job in scraper():
-                job["source"] = source
-                jobs.append(job)
+            results = scraper()
+            save_cache(source, results)
         except Exception as error:
-            errors.append(f"{source}: {type(error).__name__}: {error}")
+            # 연결 실패 등으로 못 가져오면 직전 성공 결과를 대신 보여줌
+            cached = load_cache(source)
+            if cached is None:
+                errors.append(f"{source}: {type(error).__name__}: {error}")
+                continue
+            results, fetched_at = cached
+            errors.append(
+                f"{source}: 이번엔 접속 실패 ({type(error).__name__}), {fetched_at} 수집 결과를 대신 표시 중"
+            )
+        for job in results:
+            job["source"] = source
+            jobs.append(job)
 
     new_jobs, all_jobs = get_new_jobs(jobs)
     HTML_PATH.write_text(render_html(new_jobs, all_jobs, errors), encoding="utf-8")

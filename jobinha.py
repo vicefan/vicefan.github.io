@@ -1,9 +1,8 @@
 from urllib.parse import urljoin
 
-import requests
 from bs4 import BeautifulSoup
 
-from config import HEADERS
+from net import fetch
 
 URL = (
     "https://job.inha.ac.kr/Community/Program/ProgramList.aspx?"
@@ -12,8 +11,7 @@ URL = (
 
 
 def scrape_jobs(url: str = URL) -> list[dict[str, str]]:
-    response = requests.get(url, headers=HEADERS, timeout=15)
-    response.raise_for_status()
+    response = fetch(url)
     soup = BeautifulSoup(response.text, "html.parser")
 
     rows = soup.select("div.prod-list")
